@@ -1,0 +1,36 @@
+# Sentinel's Journal
+
+## 2026-02-03 - Initializing Security Foundation
+**Vulnerability:** Risk of sensitive data leakage due to lack of security configuration in a new repository.
+**Learning:** Even empty repositories intended for sensitive AI orchestration need a security foundation from day one.
+**Prevention:** Always initialize projects with .gitignore and SECURITY.md.
+
+## 2026-02-03 - Added Robust Environment Validation
+**Vulnerability:** Misconfiguration or missing API keys leading to runtime crashes or insecure defaults.
+**Learning:** Hardening the application start-up process by validating environment variables prevents many common production issues.
+**Prevention:** Implement strict validation for all mandatory configuration parameters and fail-safe immediately if any are invalid.
+
+## 2026-02-03 - Finalized Functional Security Foundation
+**Vulnerability:** Incomplete project structure and missing dependencies causing build failures and potential inconsistent environments.
+**Learning:** A security foundation is only effective if it's integrated into a functional, buildable project.
+**Prevention:** Ensure all security scripts have their required dependencies defined and provide a clear entry point for the application.
+
+## 2026-02-03 - Hardened Environment Configuration
+**Vulnerability:** Runtime modification of configuration and insecure logging levels in production.
+**Learning:** Configurations should be immutable once validated to prevent accidental or malicious changes.
+**Prevention:** Use `Object.freeze()` on configuration objects and enforce safe defaults for production environments.
+
+## 2025-02-04 - Implemented Input Sanitization and Prompt Hashing
+**Vulnerability:** Injection attacks via malicious prompts and lack of audit trails for AI inputs.
+**Learning:** Normalizing unicode and removing control characters at the boundary is critical for AI backend stability.
+**Prevention:** Always sanitize user input before processing and use one-way hashes to track prompts for security audits without storing PII.
+
+## 2026-02-05 - Implemented Output Sanitization and Sensitive Data Masking
+**Kerentanan:** Potensi kebocoran data sensitif (API key, email, IP, JWT) dalam log sistem atau output AI.
+**Pelajaran:** Pemfilteran data sensitif harus dilakukan sedekat mungkin dengan titik keluaran (output) dan harus memprioritaskan rahasia spesifik dari environment sebelum pencocokan pola umum.
+**Pencegahan:** Gunakan utilitas `sanitizeOutput` untuk semua pesan log dan respon yang mungkin mengandung data dinamis atau tidak tepercaya.
+
+## 2026-02-06 - Implemented Input Validation and Runtime Hardening
+**Kerentanan:** Serangan Prompt Injection melalui encoding Base64 dan manipulasi prototipe objek (Prototype Pollution).
+**Pelajaran:** Keamanan input tidak cukup hanya dengan sanitasi; validasi aktif terhadap pola encoding dan kata kunci injeksi sangat penting. Pengerasan runtime melalui pembekuan prototipe global memberikan lapisan perlindungan tambahan terhadap kerentanan di tingkat dependensi.
+**Pencegahan:** Selalu validasi input di batas sistem dan bekukan objek global selama proses bootstrap aplikasi.
