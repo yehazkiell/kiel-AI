@@ -1,0 +1,92 @@
+import { env } from '../config/env.js';
+
+/**
+ * Sanitizes input string to prevent common injection patterns and normalize content.
+ */
+export function sanitizeInput(input: string, maxLength: number = env.MAX_INPUT_LENGTH): string {
+  if (typeof input !== 'string') return '';
+  if (input.length > maxLength * 4) {
+    throw new Error('[SECURITY ERROR] Input length exceeds safe limits.');
+  }
+  let sanitized = input
+    .normalize('NFKC')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u115F\u1160\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2028\u2029\u3164\uFFA0\uFEFF\uFFF9-\uFFFB]/g, '')
+    .trim();
+  return sanitized.length > maxLength ? sanitized.substring(0, maxLength) : sanitized;
+}
+
+/**
+ * Sanitizes output to prevent sensitive data leakage.
+ * Automatically masks all string-based secrets from the environment configuration.
+ */
+export function sanitizeOutput(output: string): string {
+  if (typeof output !== 'string') return '';
+  // Early length check to prevent resource exhaustion during regex processing
+  if (output.length > env.MAX_OUTPUT_LENGTH * 4) {
+    output = output.substring(0, env.MAX_OUTPUT_LENGTH * 4);
+  }
+  const nonPrintableCount = (output.match(/[^\x20-\x7E\s\u00A0-\u00FF]/g) || []).length;
+  if (output.length > 0 && (nonPrintableCount / output.length) > 0.3) return '[BINARY DATA MASKED]';
+
+  let sanitized = output
+    .normalize('NFKC')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u115F\u1160\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2028\u2029\u3164\uFFA0\uFEFF\uFFF9-\uFFFB]/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n\s*at\s+.*(?:\n|$)/g, '\n[STACK_TRACE_REMOVED]\n')
+    .trim();
+
+  // Mask sensitive values from environment variables (both validated and raw process.env)
+  const secretKeyPattern = /KEY|SECRET|TOKEN|PASSWORD|AUTH|CREDENTIAL|PRIVATE|SIG|URL|URI|DSN|CONNECTION|CERT|THUMBPRINT|ACCOUNT/i;
+  const sensitiveValues = new Set<string>();
+
+  // Collect sensitive values from validated env and process.env
+  const allEnvSources = [env, process.env];
+  for (const source of allEnvSources) {
+    for (const [key, value] of Object.entries(source)) {
+      if (secretKeyPattern.test(key) && typeof value === 'string' && value.length > 5) {
+        sensitiveValues.add(value);
+      }
+    }
+  }
+
+  // Sort sensitive values by length descending to prevent partial disclosure
+  const sortedSecrets = Array.from(sensitiveValues).sort((a, b) => b.length - a.length);
+
+  for (const value of sortedSecrets) {
+    // Normal masking
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    sanitized = sanitized.replace(new RegExp(escaped, 'g'), '[MASKED_SECRET]');
+
+    // Mask JSON-escaped versions to prevent leakage in structured logs
+    const jsonEscaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    if (jsonEscaped !== value) {
+      const escapedJson = jsonEscaped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      sanitized = sanitized.replace(new RegExp(escapedJson, 'g'), '[MASKED_SECRET]');
+    }
+
+    // Mask URL-encoded versions
+    const urlEncoded = encodeURIComponent(value);
+    if (urlEncoded !== value) {
+      const escapedUrl = urlEncoded.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      sanitized = sanitized.replace(new RegExp(escapedUrl, 'g'), '[MASKED_SECRET]');
+    }
+  }
+
+  sanitized = sanitized
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[MASKED_EMAIL]')
+    // Mask IPv6 first (including IPv4-mapped and zone IDs) to prevent partial IPv4 matching
+    .replace(/(?:(?:[a-fA-F0-9]{1,4}:){1,4}:(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)|:(?::[a-fA-F0-9]{1,4}){0,4}:(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)|(?:[a-fA-F0-9]{1,4}:){7}[a-fA-F0-9]{1,4}|(?:[a-fA-F0-9]{1,4}:){1,6}:[a-fA-F0-9]{1,4}|(?:[a-fA-F0-9]{1,4}:){1,5}(?::[a-fA-F0-9]{1,4}){1,2}|(?:[a-fA-F0-9]{1,4}:){1,4}(?::[a-fA-F0-9]{1,4}){1,3}|(?:[a-fA-F0-9]{1,4}:){1,3}(?::[a-fA-F0-9]{1,4}){1,4}|(?:[a-fA-F0-9]{1,4}:){1,2}(?::[a-fA-F0-9]{1,4}){1,5}|[a-fA-F0-9]{1,4}:(?::[a-fA-F0-9]{1,4}){1,6}|:(?::[a-fA-F0-9]{1,4}){1,7}|(?:[a-fA-F0-9]{1,4}:){1,7}:|::)(?:%[a-zA-Z0-9]+)?/g, '[MASKED_IP]')
+    .replace(/\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b/g, '[MASKED_IP]')
+    .replace(/eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}/g, '[MASKED_JWT]')
+    .replace(/(?:sk|ghp|gho|ghu|ghs|ghr|AKIA)[-_a-zA-Z0-9]{16,}/g, '[MASKED_KEY]')
+    .replace(/AIza[a-zA-Z0-9_-]{30,}/g, '[MASKED_KEY]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[^]+?-----END [A-Z ]*PRIVATE KEY-----/g, '[MASKED_SSH_KEY]');
+
+  if (sanitized.length > env.MAX_OUTPUT_LENGTH) {
+    return sanitized.substring(0, env.MAX_OUTPUT_LENGTH) + '... [TRUNCATED]';
+  }
+  return sanitized;
+}
