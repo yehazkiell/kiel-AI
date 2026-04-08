@@ -1,0 +1,40 @@
+import { describe, it, expect } from 'vitest';
+import { sanitizeOutput } from './sanitizer.js';
+
+describe('Sanitizer - IPv6 Masking', () => {
+  it('should mask various IPv6 formats', () => {
+    const cases = [
+      ['::1', '[MASKED_IP]'],
+      ['2001:db8::1', '[MASKED_IP]'],
+      ['::ffff:127.0.0.1', '[MASKED_IP]'],
+      ['2001:0db8:85a3:0000:0000:8a2e:0370:7334', '[MASKED_IP]'],
+      ['fe80::1%eth0', '[MASKED_IP]'],
+      ['[::1]', '[[MASKED_IP]]'],
+    ];
+
+    for (const [input, expected] of cases) {
+      expect(sanitizeOutput(input)).toBe(expected);
+    }
+  });
+
+  it('should mask multiple IPs in one string', () => {
+    const input = 'Connect from 127.0.0.1 and ::1';
+    expect(sanitizeOutput(input)).toBe('Connect from [MASKED_IP] and [MASKED_IP]');
+  });
+
+  describe('Secret Masking Hardening', () => {
+    it('should mask JSON-escaped secrets with special characters', () => {
+      const secretWithSpecialChars = 'secret\nwith\rchars"and\\slashes';
+      process.env.MY_HARD_SECRET = secretWithSpecialChars;
+
+      const jsonEscaped = JSON.stringify(secretWithSpecialChars).slice(1, -1);
+      const logEntry = `{"message": "Logging secret: ${jsonEscaped}"}`;
+
+      const sanitized = sanitizeOutput(logEntry);
+      expect(sanitized).toContain('[MASKED_SECRET]');
+      expect(sanitized).not.toContain('secret\\nwith\\rchars\\"and\\\\slashes');
+
+      delete process.env.MY_HARD_SECRET;
+    });
+  });
+});
